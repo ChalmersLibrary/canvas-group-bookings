@@ -20,6 +20,14 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgb-test-'));
 
 process.chdir(dir);
 
+/*
+ * dotenv prints a line to stdout on every config() call. The test runner reads its results from
+ * the same stream, and text arriving straight after one of its messages can be misread as the
+ * next message, failing the file with "Unable to deserialize cloned data". That happens to a test
+ * that requires the application inside a test callback, after the first message is out.
+ */
+process.env.DOTENV_CONFIG_QUIET = 'true';
+
 /* Read the log lines this process has written, oldest first. Empty when nothing was logged. */
 const logLines = () => {
     const logs = path.join(dir, 'logs');
