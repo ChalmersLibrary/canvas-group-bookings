@@ -144,6 +144,18 @@ test('what reaches logstash', async (t) => {
         assert.ok(received[0].body.Data.message.includes('[redacted]'), 'and so should the detail');
     });
 
+    /* An alarm on Error entries must not fire on a refusal the user was meant to get. */
+    await t.test('a warning is shipped as its own type, not as an error', async () => {
+        received.length = 0;
+
+        await log.warn('Reservation refused for user [4711] on slot [12]: The slot is full.');
+        await settle();
+
+        assert.equal(received.length, 1);
+        assert.equal(received[0].body.Type, 'Warn');
+        assert.equal(received[0].body.Message, 'Reservation refused for user [4711] on slot [12]: The slot is full.');
+    });
+
     await t.test('several detail arguments arrive as a list', async () => {
         received.length = 0;
 

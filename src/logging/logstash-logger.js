@@ -58,6 +58,10 @@ class LogstashLogger {
     await this.sendToLogstash(this.entry("Info", msg, data));
   }
 
+  async warn(msg, data) {
+    await this.sendToLogstash(this.entry("Warn", msg, data));
+  }
+
   async error(msg, data) {
     await this.sendToLogstash(this.entry("Error", msg, data));
   }

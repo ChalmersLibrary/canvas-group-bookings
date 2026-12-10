@@ -231,6 +231,18 @@ async function info(msg, ...meta) {
     await logger.log({ level: 'info', message, ...forFile(detail) });
     await logstashLogger?.info(wire.message, forLogstash(wire.detail));
 }
+/*
+ * For the application refusing something it is meant to refuse, such as a booking on a full slot.
+ * Kept apart from error so that an alarm on errors fires on faults rather than on correct behaviour.
+ */
+async function warn(msg, ...meta) {
+    const message = scrubMessage(msg);
+    const detail = sanitize(meta);
+    const wire = forWire(message, detail);
+
+    await logger.warn({ level: 'warn', message, ...forFile(detail) });
+    await logstashLogger?.warn(wire.message, forLogstash(wire.detail));
+}
 async function error(msg, ...meta) {
     const message = scrubMessage(msg);
     const detail = sanitize(meta);
@@ -250,6 +262,7 @@ async function debug(msg, ...meta) {
 
 module.exports = {
     info,
+    warn,
     error,
     debug,
     fingerprint,

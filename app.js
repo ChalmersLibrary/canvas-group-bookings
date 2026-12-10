@@ -680,6 +680,10 @@ app.get('/api/slot/:id', async (req, res, next) => {
  * Includes logic that checks some things like max reservations, max of same type (course), already reserved.
  * Sends messages to individuals, groups and cc to instructors with Conversations API and Conversations Robot.
  */
+/* A request refused for a reason the user is shown, such as a full slot. Marked so the handler logs
+   it as a warning rather than an error: it is the application working as intended. */
+const refusal = (message) => Object.assign(new Error(message), { refusal: true });
+
 app.post('/api/reservation', async (req, res, next) => {
     const { slot_id, group_id, user_id, message } = req.body;
     
@@ -699,16 +703,16 @@ app.post('/api/reservation', async (req, res, next) => {
         // TODO: Same code as in route for /, try to generalize
 
         if (slot.res_now >= slot.res_max) {
-            throw new Error(res.__('SlotReservationFull'));
+            throw refusal(res.__('SlotReservationFull'));
         }
         else if (t_time_slot <= t_time_now) {
-            throw new Error(res.__('SlotReservationTimeInPast'));
+            throw refusal(res.__('SlotReservationTimeInPast'));
         }
         else {
             if (slot.type == "group") {
                 // Check if any of this user's groups are reserved on this slot
                 if (slot.res_group_ids && slot.res_group_ids.filter(id => req.session.user.groups_ids?.includes(id)).length) {
-                    throw new Error(res.__('SlotReservationGroupIsReserved'));
+                    throw refusal(res.__('SlotReservationGroupIsReserved'));
                 }
 
                 /* Check how many times this user's groups are reserved on slots with the same course context.
@@ -717,21 +721,21 @@ app.post('/api/reservation', async (req, res, next) => {
                    rendering, which is never set on this path, so the limit was enforced in the interface only. */
                 if (slot.res_course_group_ids) {
                     if (slot.res_course_group_ids.filter(id => req.session.user.groups_ids?.includes(id)).length >= slot.course_max_per_type) {
-                        throw new Error(res.__('SlotReservationGroupMaxReservations', { max: slot.course_max_per_type, name: slot.course_name }));
+                        throw refusal(res.__('SlotReservationGroupMaxReservations', { max: slot.course_max_per_type, name: slot.course_name }));
                     }
                 }
             }
             else {
                 // Check if this user is reserved on this slot
                 if (slot.res_user_ids && slot.res_user_ids.includes(req.session.user.id)) {
-                    throw new Error(res.__('SlotReservationIndividualIsReserved'));
+                    throw refusal(res.__('SlotReservationIndividualIsReserved'));
                 }
 
                 /* Check how many times this user is reserved on slots with the same course context.
                    Same as above: checked before the write, and no longer gated on the listing's flag. */
                 if (slot.res_course_user_ids) {
                     if (slot.res_course_user_ids.filter(id => req.session.user.id == id).length >= slot.course_max_per_type) {
-                        throw new Error(res.__('SlotReservationIndividualMaxReservations', { max: slot.course_max_per_type, name: slot.course_name }));
+                        throw refusal(res.__('SlotReservationIndividualMaxReservations', { max: slot.course_max_per_type, name: slot.course_name }));
                     }
                 }
             }
@@ -891,7 +895,12 @@ app.post('/api/reservation', async (req, res, next) => {
         });
     }
     catch (error) {
-        log.error(error);
+        if (error.refusal) {
+            log.warn(`Reservation refused for user [${req.session.user?.id}] on slot [${slot_id}]: ${error.message}`);
+        }
+        else {
+            log.error(error);
+        }
 
         return res.send({
             success: false,
@@ -945,7 +954,7 @@ app.delete('/api/reservation/:id', async (req, res) => {
         const reservation = await db.getReservation(res, req.session.user.id, req.session.user.groups_ids, req.params.id);
 
         if (reservation.is_cancelable == false) {
-            throw new Error(res.__('CancelSlotReservationApiResponseNotCancellable'));
+            throw refusal(res.__('CancelSlotReservationApiResponseNotCancellable'));
         }
 
         await db.deleteReservation(req.session.user.id, req.session.user.groups_ids, req.params.id);
@@ -1045,7 +1054,12 @@ app.delete('/api/reservation/:id', async (req, res) => {
         });
     }
     catch (error) {
-        log.error(error);
+        if (error.refusal) {
+            log.warn(`Cancellation refused for user [${req.session.user?.id}] on reservation [${req.params.id}]: ${error.message}`);
+        }
+        else {
+            log.error(error);
+        }
 
         return res.send({
             success: false,
